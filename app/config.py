@@ -11,7 +11,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=ROOT / ".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=ROOT / ".env", env_file_encoding="utf-8", env_ignore_empty=True, extra="ignore"
+    )
+
+    @classmethod
+    def settings_customise_sources(
+        cls, settings_cls, init_settings, env_settings, dotenv_settings, file_secret_settings
+    ):
+        """.env wins over the machine's variables: a GROQ_API_KEY set for another project must not be used."""
+        return init_settings, dotenv_settings, env_settings, file_secret_settings
 
     database_url: str = ""  # empty = run a local PostgreSQL inside data_dir
     data_dir: Path = ROOT / "data"

@@ -19,3 +19,12 @@ def test_models_folder(monkeypatch):
     monkeypatch.setenv("HF_HOME", "before")
     Settings(_env_file=None, models_dir="somewhere").use_models_dir()
     assert Path(os.environ["HF_HOME"]) == Path("somewhere")
+
+
+def test_the_env_file_wins_over_the_machine(monkeypatch, tmp_path):
+    monkeypatch.setenv("GROQ_API_KEY", "another project")
+    file = tmp_path / ".env"
+    file.write_text("GROQ_API_KEY=this project", encoding="utf-8")
+    assert Settings(_env_file=file).groq_api_key.get_secret_value() == "this project"
+    file.write_text("GROQ_API_KEY=", encoding="utf-8")
+    assert Settings(_env_file=file).groq_api_key.get_secret_value() == "another project"
