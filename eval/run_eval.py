@@ -38,7 +38,7 @@ MODELS = {
 }
 RERANKER = "BAAI/bge-reranker-v2-m3"
 RERANK_DEPTH = 20
-KINDS = ("direct", "colloquial", "multi")
+KINDS = ("direct", "colloquial", "multi", "story")
 
 
 def load_questions() -> list[dict]:
@@ -73,12 +73,15 @@ def measure(rankings: dict[int, list[str]], questions: list[dict]) -> dict[str, 
     result = {}
     for split in ("dev", "test"):
         part = [q for q in answerable if q["split"] == split]
+        if not part:
+            continue
         result[f"{split} R@5"] = sum(recall(q, 5) for q in part) / len(part)
         result[f"{split} R@10"] = sum(recall(q, 10) for q in part) / len(part)
         result[f"{split} MRR"] = sum(reciprocal_rank(q) for q in part) / len(part)
     for kind in KINDS:
         part = [q for q in answerable if q["kind"] == kind]
-        result[f"{kind} R@5"] = sum(recall(q, 5) for q in part) / len(part)
+        if part:
+            result[f"{kind} R@5"] = sum(recall(q, 5) for q in part) / len(part)
     return result
 
 

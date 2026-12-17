@@ -153,3 +153,18 @@ def test_keywords_notice_a_law_indexed_again(session, labour, searcher):
     index_law(session, labour, searcher.embedder)
     searcher.search(session, "فترة الاختبار")
     assert searcher._keywords[0] != before
+
+
+def test_a_rewrite_adds_what_the_original_misses(session, labour, searcher):
+    question, formal = "كلام عامي مالوش علاقة", "فترة الاختبار فى عقد العمل لا تزيد على ثلاثة أشهر"
+    assert 90 not in numbers(searcher.search(session, question))
+    hit = searcher.search(session, question, rewrites=[formal])[0]
+    assert hit.article.number == 90
+    assert hit.score == searcher.search(session, formal)[0].score
+
+
+def test_search_without_keywords(session, labour, embedder):
+    session.execute(update(Embedding).values(vector=embedder.embed(["كلمة"])[0]))
+    searcher = Searcher(embedder, WordReranker(), use_keywords=False)
+    hits = searcher.search(session, "فترة الاختبار فى عقد العمل لا تزيد على ثلاثة أشهر")
+    assert 90 not in numbers(hits)

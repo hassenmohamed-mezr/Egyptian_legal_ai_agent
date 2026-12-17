@@ -21,3 +21,5 @@ Thumbs.db
 # Written by eval/run_eval.py
 /eval/results.md
 /eval/search_results.md
+/eval/rewrite_results_*.md
+/eval/rewrites.json

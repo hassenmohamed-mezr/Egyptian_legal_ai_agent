@@ -73,7 +73,7 @@ def test_questions_point_to_real_articles(labour_law):
     names = {f"{a.scope}:{a.number}" for a in labour_law.articles}
     lines = (ROOT / "eval" / "questions.jsonl").read_text(encoding="utf-8").splitlines()
     questions = [json.loads(line) for line in lines]
-    assert len({q["question"] for q in questions}) == len(questions) == 60
+    assert len({q["question"] for q in questions}) == len(questions) == 86
     assert all(set(q["articles"]) <= names for q in questions)
     assert all(bool(q["articles"]) != (q["kind"] == "unanswerable") for q in questions)
 

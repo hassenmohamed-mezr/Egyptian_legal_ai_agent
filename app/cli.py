@@ -7,12 +7,15 @@ from pathlib import Path
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.answering.understand import understand
 from app.config import get_settings
 from app.db.database import Database
 from app.db.models import LawNode, Relation
 from app.ingestion.parse import article_name
 from app.laws import queries
 from app.laws.importer import LawRejected, import_folder, publish
+from app.llm.base import LLMError
+from app.llm.groq import Groq
 from app.retrieval.embedder import BgeM3
 from app.retrieval.index import index_law
 from app.retrieval.reranker import BgeReranker
@@ -43,6 +46,7 @@ def main(arguments: list[str] | None = None) -> int:
     find = commands.add_parser("search", help="find the articles that answer a question")
     find.add_argument("question")
     find.add_argument("--drafts", action="store_true", help="also search laws that are not published")
+    find.add_argument("--rewrite", action="store_true", help="first reword the question with Groq")
     options = parser.parse_args(arguments)
 
     database = Database(get_settings())
@@ -132,7 +136,22 @@ def _index(session: Session, options: argparse.Namespace) -> int:
 def _search(session: Session, options: argparse.Namespace) -> int:
     settings = get_settings()
     searcher = Searcher(BgeM3(settings), BgeReranker(settings))
-    hits = searcher.search(session, options.question, include_drafts=options.drafts)
+    rewrites = []
+    if options.rewrite:
+        if settings.groq_api_key is None:
+            print("ضع GROQ_API_KEY في ملف .env أولًا")
+            return 1
+        try:
+            issues = understand(Groq(settings.groq_api_key, settings.groq_small_model), options.question)
+        except LLMError as error:
+            print(f"تعذرت إعادة الصياغة، والبحث بالسؤال كما هو. {error}\n")
+        else:
+            print("فهمت سؤالك كده:")
+            for issue in issues:
+                print(f"- {issue.question}")
+            print()
+            rewrites = [issue.question for issue in issues]
+    hits = searcher.search(session, options.question, include_drafts=options.drafts, rewrites=rewrites)
     if not hits:
         print("لا توجد نتائج. هل القانون منشور ومجهز للبحث؟")
         return 1

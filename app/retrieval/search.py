@@ -1,7 +1,7 @@
 """Find the articles that answer a question."""
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
 
@@ -39,9 +39,10 @@ class Hit:
 class Searcher:
     """Search by meaning and by keywords, let the reranker order the result, then add penalties."""
 
-    def __init__(self, embedder: Embedder, reranker: Reranker):
+    def __init__(self, embedder: Embedder, reranker: Reranker, use_keywords: bool = True):
         self.embedder = embedder
         self.reranker = reranker
+        self.use_keywords = use_keywords
         self._keywords: tuple[list[int], KeywordIndex] | None = None
 
     def search(
@@ -51,8 +52,12 @@ class Searcher:
         limit: int = 5,
         day: date | None = None,
         include_drafts: bool = False,
+        rewrites: Sequence[str] = (),
     ) -> list[Hit]:
-        """Articles in force on a day (today by default), best first."""
+        """Articles in force on a day (today by default), best first.
+
+        rewrites: other wordings of the question. Each one searches too, and an article keeps its best score.
+        """
         day = day or date.today()
         available = [
             ArticleVersion.valid_from <= day,
@@ -60,10 +65,10 @@ class Searcher:
             *([] if include_drafts else [Law.status == "published"]),
         ]
         named = _named_in(session, question, available)
-        meaning = _by_meaning(session, self.embedder, question, available)
-        keywords = self._by_keywords(session, question, available)
-        candidates = reciprocal_rank_fusion([meaning, keywords])[:RERANK_DEPTH]
-        scores = self._rerank(session, question, candidates, available)
+        scores: dict[int, float] = {}
+        for wording in dict.fromkeys([question, *rewrites]):
+            for article, score in self._scores(session, wording, available).items():
+                scores[article] = max(score, scores.get(article, score))
 
         ranking = list(dict.fromkeys([*named, *sorted(scores, key=lambda id_: -scores[id_])]))
         penalties = _penalties(session, question, ranking[:2])
@@ -86,6 +91,13 @@ class Searcher:
             for id_ in linked
             if id_ in found
         ]
+
+    def _scores(self, session: Session, question: str, available: list) -> dict[int, float]:
+        rankings = [_by_meaning(session, self.embedder, question, available)]
+        if self.use_keywords:
+            rankings.append(self._by_keywords(session, question, available))
+        candidates = reciprocal_rank_fusion(rankings)[:RERANK_DEPTH]
+        return self._rerank(session, question, candidates, available)
 
     def _by_keywords(self, session: Session, question: str, available: list) -> list[int]:
         pieces = session.execute(_pieces(Chunk.id, LawNode.id).where(*available).order_by(Chunk.id)).all()

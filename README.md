@@ -3,7 +3,7 @@
 An Arabic assistant that answers questions about Egyptian law and cites the articles it used.
 
 > **Being rebuilt.** This branch reads laws from their official PDF into a structured, linked database, and
-> measures search on it. It does not answer questions yet. The previous version is kept under the tag `v0-legacy`.
+> measures search on it. It can reword a question in formal Arabic through Groq, but does not answer yet. The previous version is kept under the tag `v0-legacy`.
 
 ## Run
 
@@ -48,11 +48,17 @@ Importing stops if an article is missing, repeated, empty or merged into another
 The law comes from the Official Gazette, issue 18 (supplement), 3 May 2025, through
 [Manshurat](https://manshurat.org/en/node/76603).
 
+Add `--rewrite` to the search to reword the question in formal Arabic first. This needs a
+[Groq key](https://console.groq.com/keys) in `.env` as `GROQ_API_KEY`, and sends the question to Groq after
+hiding ID, phone and account numbers and emails. Names are not hidden.
+
 ## Measure search
 
-`eval/questions.jsonl` has 60 questions with the articles that answer them: 20 direct, 20 in Egyptian Arabic,
-10 that need two articles, and 10 that the law does not answer. They were written from the text of the law and
+`eval/questions.jsonl` has 86 questions with the articles that answer them: 20 direct, 40 in Egyptian Arabic,
+6 longer stories in Egyptian Arabic, 10 that need two articles, and 10 that the law does not answer. They were written from the text of the law and
 **have not been reviewed by a legal professional**.
+
+These results are from the first 60 questions:
 
 | First 5 results contain the right articles | dev | test | Egyptian Arabic |
 |---|---|---|---|
@@ -62,8 +68,7 @@ The law comes from the Official Gazette, issue 18 (supplement), 3 May 2025, thro
 | **`bge-m3` and keywords, ordered by `BAAI/bge-reranker-v2-m3`, with penalty links (in use)** | **98%** | **86%** | **85%** |
 
 Without the reranker, keywords make `bge-m3` worse. With it, they gain about one question, which is within the
-noise. With 25 questions in each half, one
-question is worth 4 points: treat small differences as noise.
+noise. Treat differences of one or two questions as noise.
 
 ```bash
 python eval/run_eval.py                  # keyword search only
@@ -71,6 +76,7 @@ pip install -e ".[search]"
 python eval/run_eval.py --models all     # compare embedding models, downloads about 6 GB the first time
 python eval/run_eval.py --models BAAI/bge-m3 --rerank
 python eval/run_search.py                # the search in use, over the database: results and speed
+python eval/run_rewrite.py               # does rewording the question help? Uses Groq
 ```
 
 To keep the models on another drive, set `MODELS_DIR` in `.env`. On Windows, to use an NVIDIA graphics card,
@@ -95,6 +101,8 @@ The tests use a temporary database and never touch `data/`.
 | `app/ingestion/` | PDF to lines, to articles, then checks and links |
 | `app/laws/` | Save, publish and read laws |
 | `app/retrieval/` | Arabic preparation, splitting, meaning and keyword search, reranking, penalty links |
+| `app/llm/` | Language models: the Groq client, hiding personal data |
+| `app/answering/` | Reword the question |
 | `app/cli.py` | Commands |
 | `eval/` | Questions and the search comparison |
 | `migrations/` | Database schema, one file per change |
