@@ -8,6 +8,7 @@ from functools import cached_property
 from typing import Protocol
 
 from app.config import Settings
+from app.retrieval.embedder import precision
 
 
 class Reranker(Protocol):
@@ -24,13 +25,9 @@ class BgeReranker:
     @cached_property
     def _model(self):
         self._settings.use_models_dir()
-        import torch
         from sentence_transformers import CrossEncoder
 
-        model = CrossEncoder(self.name, max_length=1024)
-        if torch.cuda.is_available():
-            model.model.half()
-        return model
+        return CrossEncoder(self.name, max_length=1024, model_kwargs=precision())
 
     def score(self, question: str, texts: list[str]) -> list[float]:
         if not texts:

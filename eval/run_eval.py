@@ -55,6 +55,12 @@ def by_article(scores, chunks) -> list[str]:
     return sorted(best, key=lambda name: -best[name])
 
 
+def by_keywords(index, question, chunks) -> list[str]:
+    """Only articles that share a word with the question. The rest would follow in the order of the law."""
+    matched = [(score, chunk) for score, chunk in zip(index.scores(question), chunks, strict=True) if score]
+    return by_article(*zip(*matched, strict=True)) if matched else []
+
+
 def measure(rankings: dict[int, list[str]], questions: list[dict]) -> dict[str, float]:
     def recall(question, k):
         return len(set(rankings[question["id"]][:k]) & set(question["articles"])) / len(question["articles"])
@@ -103,7 +109,7 @@ def main() -> None:
     print(f"{len(questions)} questions, {len(law.articles)} articles, {len(chunks)} pieces\n")
 
     index = KeywordIndex(texts)
-    keyword = {q["id"]: by_article(index.scores(q["question"]), chunks) for q in questions}
+    keyword = {q["id"]: by_keywords(index, q["question"], chunks) for q in questions}
     rows = {"keywords": measure(keyword, questions)}
     rankings = {"keywords": keyword}
     top_scores: dict[str, dict[int, float]] = {}
@@ -216,7 +222,9 @@ def rerank(rankings, chunks, questions):
         }
         for label, ranking in rankings.items()
     }
-    return reranked, {q["id"]: max(s for (i, _), s in best.items() if i == q["id"]) for q in questions}
+    return reranked, {
+        q["id"]: max((s for (i, _), s in best.items() if i == q["id"]), default=0.0) for q in questions
+    }
 
 
 def _has_gpu() -> bool:

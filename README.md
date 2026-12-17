@@ -59,9 +59,10 @@ The law comes from the Official Gazette, issue 18 (supplement), 3 May 2025, thro
 | Keywords | 70% | 70% | 40% |
 | `BAAI/bge-m3` | 92% | 82% | 80% |
 | `BAAI/bge-m3` with penalty links | 96% | 86% | 80% |
-| **`bge-m3` and keywords, ordered by `BAAI/bge-reranker-v2-m3`, with penalty links (in use)** | **98%** | **90%** | **90%** |
+| **`bge-m3` and keywords, ordered by `BAAI/bge-reranker-v2-m3`, with penalty links (in use)** | **98%** | **86%** | **85%** |
 
-Keywords only help together with the reranker: without it they make `bge-m3` worse. With 25 questions in each half, one
+Without the reranker, keywords make `bge-m3` worse. With it, they gain about one question, which is within the
+noise. With 25 questions in each half, one
 question is worth 4 points: treat small differences as noise.
 
 ```bash
