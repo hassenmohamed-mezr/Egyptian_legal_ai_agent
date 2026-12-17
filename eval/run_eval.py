@@ -18,6 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from app.config import get_settings  # noqa: E402
 from app.ingestion.extract import read_pdf  # noqa: E402
 from app.ingestion.parse import parse  # noqa: E402
 from app.ingestion.relations import PENALIZES, find_relations  # noqa: E402
@@ -91,6 +92,9 @@ def main() -> None:
     parser.add_argument("--rerank", action="store_true")
     options = parser.parse_args()
     names = list(MODELS) if options.models == ["all"] else options.models
+    if names or options.rerank:
+        get_settings().use_models_dir()
+        print(f"Running on the {'graphics card' if _has_gpu() else 'processor'}")
 
     law = parse(read_pdf(ROOT / "sources" / "labour-law-2025" / "law.pdf"))
     chunks = chunk_law(law, "قانون العمل رقم 14 لسنة 2025")

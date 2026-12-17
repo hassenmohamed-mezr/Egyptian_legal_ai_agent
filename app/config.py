@@ -1,5 +1,6 @@
 """Settings, read from environment variables or .env."""
 
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -14,8 +15,19 @@ class Settings(BaseSettings):
 
     database_url: str = ""  # empty = run a local PostgreSQL inside data_dir
     data_dir: Path = ROOT / "data"
+    models_dir: Path | None = None  # where downloaded models are kept; empty = the Hugging Face default
     host: str = "127.0.0.1"
     port: int = 8000
+
+    @field_validator("models_dir", mode="before")
+    @classmethod
+    def empty_is_default(cls, value):
+        return value or None
+
+    def use_models_dir(self) -> None:
+        """Call before importing a Hugging Face library: they read the folder once, when imported."""
+        if self.models_dir:
+            os.environ["HF_HOME"] = str(self.models_dir)
 
     @field_validator("database_url")
     @classmethod

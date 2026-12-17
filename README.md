@@ -58,6 +58,9 @@ pip install -e ".[search]"
 python eval/run_eval.py --models all     # compare embedding models, downloads about 6 GB the first time
 ```
 
+To keep the models on another drive, set `MODELS_DIR` in `.env`. On Windows, to use an NVIDIA graphics card,
+install PyTorch first: `pip install torch --index-url https://download.pytorch.org/whl/cu130`.
+
 ## Test
 
 ```bash
