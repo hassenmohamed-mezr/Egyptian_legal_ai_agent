@@ -21,6 +21,7 @@ python -m app
 Then open <http://127.0.0.1:8000/health>. The database files are created in `data/postgres`.
 
 To use another PostgreSQL server (it needs pgvector), copy `.env.example` to `.env` and set `DATABASE_URL`.
+Do this on Linux servers: the bundled pgvector for Linux uses AVX-512 instructions that many processors lack.
 
 ## Laws
 

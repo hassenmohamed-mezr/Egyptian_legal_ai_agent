@@ -1,4 +1,9 @@
 import os
+import shutil
+import tempfile
+import uuid
+from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -11,13 +16,13 @@ from app.main import create_app
 
 
 @pytest.fixture(scope="session")
-def settings(tmp_path_factory) -> Settings:
+def settings() -> Iterator[Settings]:
     """A throwaway database. Never the one in data/. TEST_DATABASE_URL tests against another server."""
-    return Settings(
-        _env_file=None,
-        database_url=os.environ.get("TEST_DATABASE_URL", ""),
-        data_dir=tmp_path_factory.mktemp("data"),
-    )
+    # Not tmp_path: on Windows, Python 3.13 closes that folder to the reduced rights PostgreSQL runs with.
+    folder = Path(tempfile.gettempdir()) / f"lexai-tests-{uuid.uuid4().hex}"
+    folder.mkdir()
+    yield Settings(_env_file=None, database_url=os.environ.get("TEST_DATABASE_URL", ""), data_dir=folder)
+    shutil.rmtree(folder, ignore_errors=True)
 
 
 @pytest.fixture(scope="session")

@@ -1,7 +1,8 @@
 from datetime import date
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
 
 from app import cli
 from app.config import ROOT
@@ -95,9 +96,17 @@ def test_the_text_in_force_on_a_day(session):
     assert text_on(session, article).text == "النص المعدل"
 
 
-def test_commands(settings, tmp_path, monkeypatch, capsys):
-    own = settings.model_copy(update={"database_url": "", "data_dir": tmp_path})
-    monkeypatch.setattr(cli, "get_settings", lambda: own)
+@pytest.fixture
+def command_line(settings, database, monkeypatch):
+    """Commands save for real, so the law is removed afterwards."""
+    url = database.engine.url.render_as_string(hide_password=False)
+    monkeypatch.setattr(cli, "get_settings", lambda: settings.model_copy(update={"database_url": url}))
+    yield
+    with Session(database.engine) as session, session.begin():
+        session.execute(delete(Law))
+
+
+def test_commands(command_line, capsys):
     assert cli.main(["import", str(LABOUR)]) == 0
     assert "المواد: 298، ومواد الإصدار: 13" in capsys.readouterr().out
     assert cli.main(["publish", "14", "2025"]) == 0
