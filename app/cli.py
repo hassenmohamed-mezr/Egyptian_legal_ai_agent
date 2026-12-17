@@ -15,7 +15,8 @@ from app.laws import queries
 from app.laws.importer import LawRejected, import_folder, publish
 from app.retrieval.embedder import BgeM3
 from app.retrieval.index import index_law
-from app.retrieval.search import search
+from app.retrieval.reranker import BgeReranker
+from app.retrieval.search import Searcher
 
 KINDS = {"book": "الكتاب", "part": "الباب", "chapter": "الفصل", "section": "الفرع"}
 LINKS = {"refers_to": "يحيل إلى", "penalizes": "يعاقب على مخالفة", "repeals": "يلغي"}
@@ -129,13 +130,15 @@ def _index(session: Session, options: argparse.Namespace) -> int:
 
 
 def _search(session: Session, options: argparse.Namespace) -> int:
-    hits = search(session, BgeM3(get_settings()), options.question, include_drafts=options.drafts)
+    settings = get_settings()
+    searcher = Searcher(BgeM3(settings), BgeReranker(settings))
+    hits = searcher.search(session, options.question, include_drafts=options.drafts)
     if not hits:
         print("لا توجد نتائج. هل القانون منشور ومجهز للبحث؟")
         return 1
     how = {"number": "بالرقم", "link": "برابط العقوبة"}
     for hit in hits:
-        reason = how.get(hit.found_by) or f"تشابه {hit.similarity:.2f}"
+        reason = how.get(hit.found_by) or f"درجة {hit.score:.2f}"
         name = article_name(hit.article.scope, hit.article.number, hit.article.suffix)
         print(f"{name}، {hit.law.title} {hit.law.number}/{hit.law.year} [{reason}]")
         print(f"  {hit.version.text[:160].replace(chr(10), ' ')}...")

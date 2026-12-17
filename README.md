@@ -58,15 +58,18 @@ The law comes from the Official Gazette, issue 18 (supplement), 3 May 2025, thro
 |---|---|---|---|
 | Keywords | 70% | 70% | 40% |
 | `BAAI/bge-m3` | 92% | 82% | 80% |
-| **`BAAI/bge-m3` with penalty links (in use)** | **96%** | **86%** | **80%** |
+| `BAAI/bge-m3` with penalty links | 96% | 86% | 80% |
+| **`bge-m3` and keywords, ordered by `BAAI/bge-reranker-v2-m3`, with penalty links (in use)** | **98%** | **90%** | **90%** |
 
-Adding keyword search to `bge-m3` made results worse, so it is not used. With 25 questions in each half, one
+Keywords only help together with the reranker: without it they make `bge-m3` worse. With 25 questions in each half, one
 question is worth 4 points: treat small differences as noise.
 
 ```bash
 python eval/run_eval.py                  # keyword search only
 pip install -e ".[search]"
 python eval/run_eval.py --models all     # compare embedding models, downloads about 6 GB the first time
+python eval/run_eval.py --models BAAI/bge-m3 --rerank
+python eval/run_search.py                # the search in use, over the database: results and speed
 ```
 
 To keep the models on another drive, set `MODELS_DIR` in `.env`. On Windows, to use an NVIDIA graphics card,
@@ -90,7 +93,7 @@ The tests use a temporary database and never touch `data/`.
 | `app/db/models.py` | Tables: laws, their tree, article versions, links |
 | `app/ingestion/` | PDF to lines, to articles, then checks and links |
 | `app/laws/` | Save, publish and read laws |
-| `app/retrieval/` | Arabic preparation, splitting, keyword search, fusion, penalty links |
+| `app/retrieval/` | Arabic preparation, splitting, meaning and keyword search, reranking, penalty links |
 | `app/cli.py` | Commands |
 | `eval/` | Questions and the search comparison |
 | `migrations/` | Database schema, one file per change |
