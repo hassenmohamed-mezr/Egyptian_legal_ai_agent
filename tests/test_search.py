@@ -146,17 +146,18 @@ def test_a_rewrite_adds_what_the_original_misses(session, labour, searcher):
     assert hit.score == searcher.search(session, formal)[0].score
 
 
-def test_every_issue_of_a_story_is_covered(session, labour, embedder):
-    class Prefers:
-        """Likes every article for the first issue more than any article for the second."""
+def test_a_wrong_rewrite_does_not_hide_the_best_original_result(session, labour, embedder):
+    class Misled:
+        """Sure about every article for the wrong rewrite, and less sure about the right one."""
 
         def score(self, question, texts):
-            if question == "الأولى":
+            if question == "إعادة صياغة خاطئة":
                 return [0.9] * len(texts)
             return [0.5 if "المادة 90" in text else 0.1 for text in texts]
 
-    question, issues = "الأولى", ["الأولى", "فترة الاختبار فى عقد العمل لا تزيد على ثلاثة أشهر"]
-    searcher = Searcher(embedder, Prefers())
-    assert 90 not in numbers(searcher.search(session, question, rewrites=issues))
-    searcher.cover_issues = True
-    assert 90 in numbers(searcher.search(session, question, rewrites=issues))[:2]
+    question = "فترة الاختبار فى عقد العمل لا تزيد على ثلاثة أشهر"
+    wrong = ["إعادة صياغة خاطئة"]
+    hits = Searcher(embedder, Misled()).search(session, question, rewrites=wrong)
+    assert numbers(hits).index(90) == 4
+    hits = Searcher(embedder, Misled(), keep_original=False).search(session, question, rewrites=wrong)
+    assert 90 not in numbers(hits)

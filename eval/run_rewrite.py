@@ -16,7 +16,7 @@ import sys
 from run_eval import ROOT, load_questions, measure, table
 from sqlalchemy.orm import Session
 
-from app.answering.understand import INSTRUCTIONS, SCHEMA, Issue, understand
+from app.answering.understand import INSTRUCTIONS, SCHEMA, understand
 from app.config import get_settings
 from app.db.database import Database
 from app.llm.base import LLMError
@@ -27,12 +27,11 @@ from app.retrieval.search import Searcher
 
 SAVED = ROOT / "eval" / "rewrites.json"
 
-# What is searched for: the original question, the formal questions, the sentences in the style of a law.
+# Name: the question, its formal wordings, and whether the best result for the question itself is kept on top.
 WAYS = {
-    "original": lambda q, issues: [q],
-    "original + formal": lambda q, issues: [q, *(i.question for i in issues)],
-    "original + law style": lambda q, issues: [q, *(i.provision for i in issues)],
-    "all three": lambda q, issues: [q, *(text for i in issues for text in (i.question, i.provision))],
+    "original": (lambda q, formal: [q], False),
+    "original + formal": (lambda q, formal: [q, *formal], False),
+    "original + formal, keeping the best original": (lambda q, formal: [q, *formal], True),
 }
 
 
@@ -57,7 +56,7 @@ class Remember:
         return [self._scores[question, text] for text in texts]
 
 
-def reword(llm, questions) -> dict[int, list[Issue]]:
+def reword(llm, questions) -> dict[int, list[str]]:
     saved = json.loads(SAVED.read_text(encoding="utf-8")) if SAVED.exists() else {}
     version = hashlib.sha256((INSTRUCTIONS + json.dumps(SCHEMA)).encode()).hexdigest()[:12]
     result = {}
@@ -66,12 +65,11 @@ def reword(llm, questions) -> dict[int, list[Issue]]:
         if key not in saved:
             print(f"\rAsking Groq: {number}/{len(questions)}", end="", flush=True)
             try:
-                issues = understand(llm, q["question"])
+                saved[key] = understand(llm, q["question"])
             except LLMError as error:
                 sys.exit(f"\n{error}\nWhat was answered is kept. Run the same command later to continue.")
-            saved[key] = [[i.question, i.provision] for i in issues]
             SAVED.write_text(json.dumps(saved, ensure_ascii=False, indent=1), encoding="utf-8")
-        result[q["id"]] = [Issue(*texts) for texts in saved[key]]
+        result[q["id"]] = saved[key]
     print(f"\n{llm.tokens_used} tokens used now\n")
     return result
 
@@ -97,20 +95,18 @@ def main() -> None:
     try:
         database.migrate()
         with Session(database.engine) as session:
-            for cover in (False, True):
-                searcher = Searcher(models, models, cover_issues=cover)
-                for way, wordings in WAYS.items():
-                    label = way + (", every issue first" if cover else "")
-                    print(f"Searching: {label}", flush=True)
-                    ranking = {}
-                    for q in questions:
-                        first, *rest = wordings(q["question"], issues[q["id"]]) or [q["question"]]
-                        hits = searcher.search(session, first, limit=10, include_drafts=True, rewrites=rest)
-                        ranking[q["id"]] = [
-                            f"{h.article.scope}:{h.article.number}{h.article.suffix}" for h in hits
-                        ]
-                    rankings[label] = ranking
-                    rows[label] = measure(ranking, questions)
+            for label, (wordings, keep) in WAYS.items():
+                print(f"Searching: {label}", flush=True)
+                searcher = Searcher(models, models, keep_original=keep)
+                ranking = {}
+                for q in questions:
+                    first, *rest = wordings(q["question"], issues[q["id"]])
+                    hits = searcher.search(session, first, limit=10, include_drafts=True, rewrites=rest)
+                    ranking[q["id"]] = [
+                        f"{h.article.scope}:{h.article.number}{h.article.suffix}" for h in hits
+                    ]
+                rankings[label] = ranking
+                rows[label] = measure(ranking, questions)
     finally:
         database.close()
     if not any(rankings["original"].values()):
@@ -118,16 +114,14 @@ def main() -> None:
 
     lines = [f"{len(questions)} questions, reworded by {options.model}\n", table(rows)]
     if options.questions == "dev":  # reading the test questions would turn them into tuning questions
-        lines.append(
-            "\nWhere the right article stands, before and after (original, then original + formal):\n"
-        )
+        lines.append("\nWhere the right article stands, before and after (original, then the last way):\n")
         for q in questions:
             before, after = (
                 [r[q["id"]].index(a) + 1 if a in r[q["id"]] else "-" for a in q["articles"]]
-                for r in (rankings["original"], rankings["original + formal"])
+                for r in (rankings["original"], rankings[list(WAYS)[-1]])
             )
             lines.append(f"- {q['id']} {q['question']} | {', '.join(q['articles'])}: {before} > {after}")
-            lines += [f"  - {i.question} / {i.provision}" for i in issues[q["id"]]]
+            lines += [f"  - {issue}" for issue in issues[q["id"]]]
     text = "\n".join(lines)
     print(f"\n{table(rows)}")
     path = ROOT / "eval" / f"rewrite_results_{options.questions}_{options.model.split('/')[-1]}.md"

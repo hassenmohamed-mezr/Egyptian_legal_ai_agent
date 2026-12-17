@@ -142,15 +142,14 @@ def _search(session: Session, options: argparse.Namespace) -> int:
             print("ضع GROQ_API_KEY في ملف .env أولًا")
             return 1
         try:
-            issues = understand(Groq(settings.groq_api_key, settings.groq_small_model), options.question)
+            rewrites = understand(Groq(settings.groq_api_key, settings.groq_small_model), options.question)
         except LLMError as error:
             print(f"تعذرت إعادة الصياغة، والبحث بالسؤال كما هو. {error}\n")
         else:
             print("فهمت سؤالك كده:")
-            for issue in issues:
-                print(f"- {issue.question}")
+            for issue in rewrites:
+                print(f"- {issue}")
             print()
-            rewrites = [issue.question for issue in issues]
     hits = searcher.search(session, options.question, include_drafts=options.drafts, rewrites=rewrites)
     if not hits:
         print("لا توجد نتائج. هل القانون منشور ومجهز للبحث؟")

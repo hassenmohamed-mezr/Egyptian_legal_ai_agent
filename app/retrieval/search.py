@@ -20,6 +20,7 @@ _ARTICLE = re.compile(r"\b(?:ال|لل|بال|وال)?ماده\s*(?:رقم\s*)?\
 _LAW = re.compile(r"قانون\D{0,40}?(\d+)\s*(?:لسنه|/)\s*(\d{4})")
 
 
+KEEP_WITHIN = 5  # places among which the best article for the original question always stands
 RERANK_DEPTH = 20  # articles the reranker reads for each wording of the question
 
 
@@ -38,10 +39,10 @@ class Searcher:
     Keyword search was tried beside it and did not help: see README.md.
     """
 
-    def __init__(self, embedder: Embedder, reranker: Reranker, cover_issues: bool = False):
+    def __init__(self, embedder: Embedder, reranker: Reranker, keep_original: bool = True):
         self.embedder = embedder
         self.reranker = reranker
-        self.cover_issues = cover_issues
+        self.keep_original = keep_original
 
     def search(
         self,
@@ -64,18 +65,20 @@ class Searcher:
         ]
         named = _named_in(session, question, available)
         scores: dict[int, float] = {}
-        first: list[int] = []  # the best article for each rewrite
+        original: int | None = None  # the best article for the question as asked
         for wording in dict.fromkeys([question, *rewrites]):
             candidates = _by_meaning(session, self.embedder, wording, available)
             found = self._rerank(session, wording, candidates, available)
             scores = _best([*scores.items(), *found.items()])
-            if self.cover_issues and found and wording in rewrites:
-                first.append(max(found, key=found.get))
+            if wording == question and found:
+                original = max(found, key=found.get)
+        ranked = sorted(scores, key=lambda id_: -scores[id_])
+        if self.keep_original and original and original not in ranked[:KEEP_WITHIN]:
+            # A rewrite can misread the question and fill the top with articles about something else.
+            ranked.remove(original)
+            ranked.insert(KEEP_WITHIN - 1, original)
 
-        def best_first(articles: Iterable[int]) -> list[int]:
-            return sorted(articles, key=lambda id_: -scores[id_])
-
-        ranking = list(dict.fromkeys([*named, *best_first(first), *best_first(scores)]))
+        ranking = list(dict.fromkeys([*named, *ranked]))
         penalties = _penalties(session, question, ranking[:2])
         linked = add_penalties(question, ranking, penalties)[:limit]
         by_link = {article for sources in penalties.values() for article in sources}

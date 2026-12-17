@@ -4,7 +4,7 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from app.answering.understand import MAX_ISSUES, SCHEMA, Issue, understand
+from app.answering.understand import MAX_ISSUES, SCHEMA, understand
 from app.config import Settings
 from app.llm.base import LLMError, RateLimited
 from app.llm.groq import Groq
@@ -108,10 +108,9 @@ class FakeLLM:
         self.issues = issues
 
     def ask(self, instructions, text, schema, max_tokens=1000):
-        return {"issues": [{"question": q, "provision": p} for q, p in self.issues]}
+        return {"issues": list(self.issues)}
 
 
 def test_understand():
-    assert understand(FakeLLM((" سؤال ", "قاعدة")), "") == [Issue("سؤال", "قاعدة")]
-    assert understand(FakeLLM(("", "قاعدة")), "") == []
-    assert len(understand(FakeLLM(*[("سؤال", "قاعدة")] * 9), "")) == MAX_ISSUES
+    assert understand(FakeLLM(" سؤال ", ""), "") == ["سؤال"]
+    assert len(understand(FakeLLM(*["سؤال"] * 9), "")) == MAX_ISSUES

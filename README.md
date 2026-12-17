@@ -75,7 +75,9 @@ penalty links, without keywords, which did not help):
 | Search with | First 5 | First 10 | MRR | Egyptian Arabic, first 5 |
 |---|---|---|---|---|
 | The question as asked | 87% | 87% | 0.79 | 85% |
-| **The question and its formal wording (in use)** | **93%** | **99%** | **0.91** | **95%** |
+| **The question and its formal wording (in use)** | **95%** | **96%** | **0.91** | **95%** |
+
+`gpt-oss-20b` rewords. `gpt-oss-120b` was not better (92%, 99%, 0.87, 95%). Not confirmed on the test questions yet.
 
 ```bash
 python eval/run_eval.py                  # keyword search only
