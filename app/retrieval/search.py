@@ -13,8 +13,6 @@ from app.ingestion.parse import MAIN
 from app.ingestion.relations import PENALIZES
 from app.retrieval.arabic import normalize
 from app.retrieval.embedder import Embedder
-from app.retrieval.fusion import reciprocal_rank_fusion
-from app.retrieval.keyword import KeywordIndex
 from app.retrieval.links import add_penalties, asks_for_penalty
 from app.retrieval.reranker import Reranker
 
@@ -22,9 +20,7 @@ _ARTICLE = re.compile(r"\b(?:ال|لل|بال|وال)?ماده\s*(?:رقم\s*)?\
 _LAW = re.compile(r"قانون\D{0,40}?(\d+)\s*(?:لسنه|/)\s*(\d{4})")
 
 
-# As measured by eval/run_eval.py.
-CANDIDATES = 50  # articles taken from each of the two searches
-RERANK_DEPTH = 20  # articles the reranker reads
+RERANK_DEPTH = 20  # articles the reranker reads for each wording of the question
 
 
 @dataclass(frozen=True)
@@ -37,13 +33,15 @@ class Hit:
 
 
 class Searcher:
-    """Search by meaning and by keywords, let the reranker order the result, then add penalties."""
+    """Search by meaning, let the reranker order the result, then add penalties.
 
-    def __init__(self, embedder: Embedder, reranker: Reranker, use_keywords: bool = True):
+    Keyword search was tried beside it and did not help: see README.md.
+    """
+
+    def __init__(self, embedder: Embedder, reranker: Reranker, cover_issues: bool = False):
         self.embedder = embedder
         self.reranker = reranker
-        self.use_keywords = use_keywords
-        self._keywords: tuple[list[int], KeywordIndex] | None = None
+        self.cover_issues = cover_issues
 
     def search(
         self,
@@ -66,11 +64,18 @@ class Searcher:
         ]
         named = _named_in(session, question, available)
         scores: dict[int, float] = {}
+        first: list[int] = []  # the best article for each rewrite
         for wording in dict.fromkeys([question, *rewrites]):
-            for article, score in self._scores(session, wording, available).items():
-                scores[article] = max(score, scores.get(article, score))
+            candidates = _by_meaning(session, self.embedder, wording, available)
+            found = self._rerank(session, wording, candidates, available)
+            scores = _best([*scores.items(), *found.items()])
+            if self.cover_issues and found and wording in rewrites:
+                first.append(max(found, key=found.get))
 
-        ranking = list(dict.fromkeys([*named, *sorted(scores, key=lambda id_: -scores[id_])]))
+        def best_first(articles: Iterable[int]) -> list[int]:
+            return sorted(articles, key=lambda id_: -scores[id_])
+
+        ranking = list(dict.fromkeys([*named, *best_first(first), *best_first(scores)]))
         penalties = _penalties(session, question, ranking[:2])
         linked = add_penalties(question, ranking, penalties)[:limit]
         by_link = {article for sources in penalties.values() for article in sources}
@@ -91,24 +96,6 @@ class Searcher:
             for id_ in linked
             if id_ in found
         ]
-
-    def _scores(self, session: Session, question: str, available: list) -> dict[int, float]:
-        rankings = [_by_meaning(session, self.embedder, question, available)]
-        if self.use_keywords:
-            rankings.append(self._by_keywords(session, question, available))
-        candidates = reciprocal_rank_fusion(rankings)[:RERANK_DEPTH]
-        return self._rerank(session, question, candidates, available)
-
-    def _by_keywords(self, session: Session, question: str, available: list) -> list[int]:
-        pieces = session.execute(_pieces(Chunk.id, LawNode.id).where(*available).order_by(Chunk.id)).all()
-        ids = [piece for piece, _ in pieces]
-        # A piece never changes: indexing a law again makes new ones. So the same ids mean the same texts.
-        if self._keywords is None or self._keywords[0] != ids:
-            texts = session.scalars(_pieces(_SEARCH_TEXT).where(*available).order_by(Chunk.id)).all()
-            self._keywords = (ids, KeywordIndex(list(texts)))
-        scores = self._keywords[1].scores(question)
-        best = _best((article, score) for (_, article), score in zip(pieces, scores, strict=True) if score)
-        return sorted(best, key=lambda id_: -best[id_])[:CANDIDATES]
 
     def _rerank(
         self, session: Session, question: str, articles: list[int], available: list
@@ -168,7 +155,7 @@ def _by_meaning(session: Session, embedder: Embedder, question: str, available: 
             .where(Embedding.model == embedder.name, *available)
             .group_by(LawNode.id)
             .order_by(distance, LawNode.id)
-            .limit(CANDIDATES)
+            .limit(RERANK_DEPTH)
         )
     )
 

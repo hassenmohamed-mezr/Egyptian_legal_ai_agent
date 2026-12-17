@@ -65,10 +65,17 @@ These results are from the first 60 questions:
 | Keywords | 70% | 70% | 40% |
 | `BAAI/bge-m3` | 92% | 82% | 80% |
 | `BAAI/bge-m3` with penalty links | 96% | 86% | 80% |
-| **`bge-m3` and keywords, ordered by `BAAI/bge-reranker-v2-m3`, with penalty links (in use)** | **98%** | **86%** | **85%** |
+| `bge-m3` and keywords, ordered by `BAAI/bge-reranker-v2-m3`, with penalty links | 98% | 86% | 85% |
 
-Without the reranker, keywords make `bge-m3` worse. With it, they gain about one question, which is within the
-noise. Treat differences of one or two questions as noise.
+Treat differences of one or two questions as noise.
+
+Rewording the question in formal Arabic, on the 38 dev questions of the full set (`bge-m3`, the reranker and
+penalty links, without keywords, which did not help):
+
+| Search with | First 5 | First 10 | MRR | Egyptian Arabic, first 5 |
+|---|---|---|---|---|
+| The question as asked | 87% | 87% | 0.79 | 85% |
+| **The question and its formal wording (in use)** | **93%** | **99%** | **0.91** | **95%** |
 
 ```bash
 python eval/run_eval.py                  # keyword search only
@@ -100,7 +107,7 @@ The tests use a temporary database and never touch `data/`.
 | `app/db/models.py` | Tables: laws, their tree, article versions, links |
 | `app/ingestion/` | PDF to lines, to articles, then checks and links |
 | `app/laws/` | Save, publish and read laws |
-| `app/retrieval/` | Arabic preparation, splitting, meaning and keyword search, reranking, penalty links |
+| `app/retrieval/` | Arabic preparation, splitting, search by meaning, reranking, penalty links |
 | `app/llm/` | Language models: the Groq client, hiding personal data |
 | `app/answering/` | Reword the question |
 | `app/cli.py` | Commands |

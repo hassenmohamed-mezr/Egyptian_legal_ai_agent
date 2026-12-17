@@ -2,7 +2,7 @@ import math
 from datetime import date
 
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 
 from app.config import ROOT
 from app.db.models import ArticleVersion, Chunk, Embedding
@@ -138,23 +138,6 @@ def test_the_reranker_decides_the_order(session, labour, searcher):
     assert (hit.article.number, hit.score) == (143, 1.0)
 
 
-def test_keywords_find_what_the_vectors_miss(session, labour, searcher, embedder):
-    """Every vector is the same here, so only the keywords can point at the article."""
-    session.execute(update(Embedding).values(vector=embedder.embed(["كلمة"])[0]))
-    hits = searcher.search(session, "فترة الاختبار فى عقد العمل لا تزيد على ثلاثة أشهر")
-    assert hits[0].article.number == 90
-
-
-def test_keywords_notice_a_law_indexed_again(session, labour, searcher):
-    searcher.search(session, "فترة الاختبار")
-    before = searcher._keywords[0]
-    searcher.search(session, "ساعات العمل")
-    assert searcher._keywords[0] is before
-    index_law(session, labour, searcher.embedder)
-    searcher.search(session, "فترة الاختبار")
-    assert searcher._keywords[0] != before
-
-
 def test_a_rewrite_adds_what_the_original_misses(session, labour, searcher):
     question, formal = "كلام عامي مالوش علاقة", "فترة الاختبار فى عقد العمل لا تزيد على ثلاثة أشهر"
     assert 90 not in numbers(searcher.search(session, question))
@@ -163,8 +146,17 @@ def test_a_rewrite_adds_what_the_original_misses(session, labour, searcher):
     assert hit.score == searcher.search(session, formal)[0].score
 
 
-def test_search_without_keywords(session, labour, embedder):
-    session.execute(update(Embedding).values(vector=embedder.embed(["كلمة"])[0]))
-    searcher = Searcher(embedder, WordReranker(), use_keywords=False)
-    hits = searcher.search(session, "فترة الاختبار فى عقد العمل لا تزيد على ثلاثة أشهر")
-    assert 90 not in numbers(hits)
+def test_every_issue_of_a_story_is_covered(session, labour, embedder):
+    class Prefers:
+        """Likes every article for the first issue more than any article for the second."""
+
+        def score(self, question, texts):
+            if question == "الأولى":
+                return [0.9] * len(texts)
+            return [0.5 if "المادة 90" in text else 0.1 for text in texts]
+
+    question, issues = "الأولى", ["الأولى", "فترة الاختبار فى عقد العمل لا تزيد على ثلاثة أشهر"]
+    searcher = Searcher(embedder, Prefers())
+    assert 90 not in numbers(searcher.search(session, question, rewrites=issues))
+    searcher.cover_issues = True
+    assert 90 in numbers(searcher.search(session, question, rewrites=issues))[:2]

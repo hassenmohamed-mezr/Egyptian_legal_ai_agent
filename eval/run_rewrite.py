@@ -1,6 +1,7 @@
 """Does rewording the question in formal Arabic improve the search?
 
     python eval/run_rewrite.py                    the dev questions, to choose
+    python eval/run_rewrite.py --model openai/gpt-oss-120b
     python eval/run_rewrite.py --questions test   once, to confirm the choice
 
 Needs the law in the database, and GROQ_API_KEY in .env. Groq allows about 100 free requests a day for each
@@ -29,8 +30,6 @@ SAVED = ROOT / "eval" / "rewrites.json"
 # What is searched for: the original question, the formal questions, the sentences in the style of a law.
 WAYS = {
     "original": lambda q, issues: [q],
-    "formal": lambda q, issues: [i.question for i in issues],
-    "law style": lambda q, issues: [i.provision for i in issues],
     "original + formal": lambda q, issues: [q, *(i.question for i in issues)],
     "original + law style": lambda q, issues: [q, *(i.provision for i in issues)],
     "all three": lambda q, issues: [q, *(text for i in issues for text in (i.question, i.provision))],
@@ -83,13 +82,14 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--questions", choices=("dev", "test"), default="dev")
+    parser.add_argument("--model", default=get_settings().groq_small_model)
     options = parser.parse_args()
     settings = get_settings()
     if settings.groq_api_key is None:
         sys.exit("Put GROQ_API_KEY in .env first.")
 
     questions = [q for q in load_questions() if q["split"] == options.questions and q["articles"]]
-    issues = reword(Groq(settings.groq_api_key, settings.groq_small_model, max_wait=90), questions)
+    issues = reword(Groq(settings.groq_api_key, options.model, max_wait=90), questions)
 
     models = Remember(BgeM3(settings), BgeReranker(settings))
     rankings, rows = {}, {}
@@ -97,10 +97,10 @@ def main() -> None:
     try:
         database.migrate()
         with Session(database.engine) as session:
-            for keywords in (False, True):
-                searcher = Searcher(models, models, use_keywords=keywords)
+            for cover in (False, True):
+                searcher = Searcher(models, models, cover_issues=cover)
                 for way, wordings in WAYS.items():
-                    label = way + (" | with keywords" if keywords else "")
+                    label = way + (", every issue first" if cover else "")
                     print(f"Searching: {label}", flush=True)
                     ranking = {}
                     for q in questions:
@@ -110,13 +110,13 @@ def main() -> None:
                             f"{h.article.scope}:{h.article.number}{h.article.suffix}" for h in hits
                         ]
                     rankings[label] = ranking
-                    rows[label.replace(" | ", ", ")] = measure(ranking, questions)
+                    rows[label] = measure(ranking, questions)
     finally:
         database.close()
     if not any(rankings["original"].values()):
         sys.exit("No results. Import and index the law first: see README.md")
 
-    lines = [f"{len(questions)} questions, reworded by {settings.groq_small_model}\n", table(rows)]
+    lines = [f"{len(questions)} questions, reworded by {options.model}\n", table(rows)]
     if options.questions == "dev":  # reading the test questions would turn them into tuning questions
         lines.append(
             "\nWhere the right article stands, before and after (original, then original + formal):\n"
@@ -130,7 +130,7 @@ def main() -> None:
             lines += [f"  - {i.question} / {i.provision}" for i in issues[q["id"]]]
     text = "\n".join(lines)
     print(f"\n{table(rows)}")
-    path = ROOT / "eval" / f"rewrite_results_{options.questions}.md"
+    path = ROOT / "eval" / f"rewrite_results_{options.questions}_{options.model.split('/')[-1]}.md"
     path.write_text(f"# Rewording the question, {options.questions}\n\n{text}\n", encoding="utf-8")
     print(f"\nSaved to eval/{path.name}")
 
