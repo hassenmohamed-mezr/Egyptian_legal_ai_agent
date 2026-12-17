@@ -1,4 +1,8 @@
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
 from sqlalchemy import text
+
+from app.db.models import Base
 
 
 def test_migrations_can_run_again(database):
@@ -21,3 +25,8 @@ def test_vector_search_works(database):
     )
     with database.engine.connect() as connection:
         assert connection.scalar(nearest) == "near"
+
+
+def test_migrations_match_the_models(database):
+    with database.engine.connect() as connection:
+        assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []

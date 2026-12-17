@@ -2,8 +2,8 @@
 
 An Arabic assistant that answers questions about Egyptian law and cites the articles it used.
 
-> **Being rebuilt.** This branch has the foundation only: settings, database, migrations, health check and tests.
-> It does not answer questions yet. The previous version is kept under the tag `v0-legacy`.
+> **Being rebuilt.** This branch reads laws from their official PDF into a structured, linked database.
+> It does not search or answer questions yet. The previous version is kept under the tag `v0-legacy`.
 
 ## Run
 
@@ -22,6 +22,29 @@ Then open <http://127.0.0.1:8000/health>. The database files are created in `dat
 
 To use another PostgreSQL server (it needs pgvector), copy `.env.example` to `.env` and set `DATABASE_URL`.
 
+## Laws
+
+Each law has a folder in `sources/` with the official `law.pdf` and a `law.json` that describes it.
+
+```bash
+python -m app.cli import sources/labour-law-2025   # read, check and save as a draft
+python -m app.cli show 14 2025 145                 # an article, its place in the law and its links
+python -m app.cli publish 14 2025
+```
+
+On Windows, after running `start.bat` once, write `.venv\Scripts\python` instead of `python`.
+
+Importing stops if an article is missing, repeated, empty or merged into another one. It saves nothing in that case.
+
+| Labour Law No. 14 of 2025 | |
+|---|---|
+| Articles | 298, and 13 of the promulgating law |
+| Headings | 40 (books, parts, chapters, sections) |
+| Links found in the text | 235: 121 penalties, 112 references, 2 repeals |
+
+The law comes from the Official Gazette, issue 18 (supplement), 3 May 2025, through
+[Manshurat](https://manshurat.org/en/node/76603).
+
 ## Test
 
 ```bash
@@ -37,13 +60,17 @@ The tests use a temporary database and never touch `data/`.
 | `app/config.py` | Settings from `.env` |
 | `app/db/database.py` | Local PostgreSQL server, connection, migrations |
 | `app/main.py` | FastAPI application and `/health` |
+| `app/db/models.py` | Tables: laws, their tree, article versions, links |
+| `app/ingestion/` | PDF to lines, to articles, then checks and links |
+| `app/laws/` | Save, publish and read laws |
+| `app/cli.py` | Commands |
 | `migrations/` | Database schema, one file per change |
 | `tests/` | Automatic tests, also run on GitHub for Windows and Linux |
 
 ## Roadmap
 
-0. Foundation (this branch)
-1. Law data: import, clean, split into articles, check, link
+0. Foundation (done)
+1. Law data: import, split into articles, check, link (done)
 2. Search, measured on a fixed set of questions
 3. Answers with verified citations, through Groq
 4. Accounts, and the admin screen for adding laws
