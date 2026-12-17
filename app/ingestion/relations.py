@@ -13,6 +13,7 @@ _MENTION = re.compile(
 _ITEM = r"\d+(?:\s*/?\s*(?:فقرة|بند)\s*\(?\s*[^\s،()]+)?"
 _LIST = re.compile(rf"\s*(?:من\s+)?\(?\s*({_ITEM}(?:\s*(?:،\s*و?|و|إلى)\s*\(?\s*{_ITEM}\)?)*)\s*\)?")
 _ORDINAL = re.compile(r"\s+(\S+(?:\s+عشرة?)?)(?=\s|[،.]|$)")
+_FROM_ISSUANCE = re.compile(r"\s*من مواد إصدار هذا القانون")
 _LAW = re.compile(r"(?:ال|بال|لل|وال)?قانون رقم (\d+) لسنة (\d{4})")
 _NAMED_LAW = re.compile(
     r"قانون ((?:(?!قانون)[^.،():\n]){3,90}?)\s+(?:الصادر |المنشأة? )بالقانون رقم (\d+) لسنة (\d{4})"
@@ -53,7 +54,8 @@ def _article_links(article: Article, known_laws: dict[str, tuple[int, int]]) -> 
         else:
             word = _ORDINAL.match(text, mention.end())
             number = ordinal(word.group(1)) if word else None
-            if not number or article.scope != ISSUANCE:
+            # Only articles of the promulgating law are numbered in words.
+            if not number or not (article.scope == ISSUANCE or _FROM_ISSUANCE.match(text, word.end())):
                 continue  # "هذه المادة", "المواد الكيميائية"
             targets, end = [(number, "")], word.end()
 
@@ -74,6 +76,8 @@ def _which_law(
 ) -> tuple[str, tuple[int, int] | None]:
     """Read the words after the number: this law, the attached law, or another law."""
     after = after.lstrip(" )،")
+    if _FROM_ISSUANCE.match(after):
+        return ISSUANCE, None
     if after.startswith("من القانون المرافق"):
         return MAIN, None
     named = re.match(r"من قانون ([^.\n]+)", after)

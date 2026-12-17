@@ -52,6 +52,12 @@ def test_issuance_articles_can_point_to_both_sides():
     assert links("حكم المادة الثالثة عشرة من هذا القانون", 9, ISSUANCE)[0][2] == (ISSUANCE, 13)
 
 
+def test_a_penalty_for_an_issuance_article(labour_law):
+    by_286 = {r.article for r in find_relations(labour_law) if r.source[1] == 286}
+    assert (ISSUANCE, 7) in by_286
+    assert (MAIN, 24) in by_286
+
+
 def test_repealed_laws():
     text = "يُلغى القانون رقم ١٢ لسنة ٢٠٠٣ بإصدار قانون العمل، والقانون رقم ١٢٥ لسنة ٢٠١٠"
     assert [(kind, law) for kind, law, _, _ in links(text)] == [(REPEALS, (12, 2003)), (REPEALS, (125, 2010))]

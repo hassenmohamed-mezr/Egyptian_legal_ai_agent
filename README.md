@@ -2,8 +2,8 @@
 
 An Arabic assistant that answers questions about Egyptian law and cites the articles it used.
 
-> **Being rebuilt.** This branch reads laws from their official PDF into a structured, linked database.
-> It does not search or answer questions yet. The previous version is kept under the tag `v0-legacy`.
+> **Being rebuilt.** This branch reads laws from their official PDF into a structured, linked database, and
+> measures search on it. It does not answer questions yet. The previous version is kept under the tag `v0-legacy`.
 
 ## Run
 
@@ -41,10 +41,22 @@ Importing stops if an article is missing, repeated, empty or merged into another
 |---|---|
 | Articles | 298, and 13 of the promulgating law |
 | Headings | 40 (books, parts, chapters, sections) |
-| Links found in the text | 235: 121 penalties, 112 references, 2 repeals |
+| Links found in the text | 236: 122 penalties, 112 references, 2 repeals |
 
 The law comes from the Official Gazette, issue 18 (supplement), 3 May 2025, through
 [Manshurat](https://manshurat.org/en/node/76603).
+
+## Measure search
+
+`eval/questions.jsonl` has 60 questions with the articles that answer them: 20 direct, 20 in Egyptian Arabic,
+10 that need two articles, and 10 that the law does not answer. They were written from the text of the law and
+**have not been reviewed by a legal professional**.
+
+```bash
+python eval/run_eval.py                  # keyword search only
+pip install -e ".[search]"
+python eval/run_eval.py --models all     # compare embedding models, downloads about 6 GB the first time
+```
 
 ## Test
 
@@ -64,7 +76,9 @@ The tests use a temporary database and never touch `data/`.
 | `app/db/models.py` | Tables: laws, their tree, article versions, links |
 | `app/ingestion/` | PDF to lines, to articles, then checks and links |
 | `app/laws/` | Save, publish and read laws |
+| `app/retrieval/` | Arabic preparation, splitting, keyword search, fusion, penalty links |
 | `app/cli.py` | Commands |
+| `eval/` | Questions and the search comparison |
 | `migrations/` | Database schema, one file per change |
 | `tests/` | Automatic tests, also run on GitHub for Windows and Linux |
 
