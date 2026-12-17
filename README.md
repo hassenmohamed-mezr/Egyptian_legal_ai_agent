@@ -31,6 +31,8 @@ Each law has a folder in `sources/` with the official `law.pdf` and a `law.json`
 python -m app.cli import sources/labour-law-2025   # read, check and save as a draft
 python -m app.cli show 14 2025 145                 # an article, its place in the law and its links
 python -m app.cli publish 14 2025
+python -m app.cli index 14 2025                    # prepare for search, needs: pip install -e ".[search]"
+python -m app.cli search "المدير خصم مني أسبوع كامل عشان غلطة واحدة، ينفع؟"
 ```
 
 On Windows, after running `start.bat` once, write `.venv\Scripts\python` instead of `python`.
@@ -51,6 +53,15 @@ The law comes from the Official Gazette, issue 18 (supplement), 3 May 2025, thro
 `eval/questions.jsonl` has 60 questions with the articles that answer them: 20 direct, 20 in Egyptian Arabic,
 10 that need two articles, and 10 that the law does not answer. They were written from the text of the law and
 **have not been reviewed by a legal professional**.
+
+| First 5 results contain the right articles | dev | test | Egyptian Arabic |
+|---|---|---|---|
+| Keywords | 70% | 70% | 40% |
+| `BAAI/bge-m3` | 92% | 82% | 80% |
+| **`BAAI/bge-m3` with penalty links (in use)** | **96%** | **86%** | **80%** |
+
+Adding keyword search to `bge-m3` made results worse, so it is not used. With 25 questions in each half, one
+question is worth 4 points: treat small differences as noise.
 
 ```bash
 python eval/run_eval.py                  # keyword search only
@@ -89,7 +100,7 @@ The tests use a temporary database and never touch `data/`.
 
 0. Foundation (done)
 1. Law data: import, split into articles, check, link (done)
-2. Search, measured on a fixed set of questions
+2. Search, measured on a fixed set of questions (done)
 3. Answers with verified citations, through Groq
 4. Accounts, and the admin screen for adding laws
 5. Screens for the public

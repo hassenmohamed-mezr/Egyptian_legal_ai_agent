@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass
 
-from app.ingestion.parse import ISSUANCE, ParsedLaw
+from app.ingestion.parse import ISSUANCE, ParsedLaw, article_name
 
 MAX_CHARS = 900
 _ITEM = re.compile(r"^(?:\d+-|\(\w\))")
@@ -21,13 +21,17 @@ class Chunk:
         return f"{self.context}\n{self.text}"
 
 
+def context_line(law_name: str, headings: list[str], scope: str, number: int, suffix: str = "") -> str:
+    if scope == ISSUANCE:
+        headings = ["مواد الإصدار"]
+    return " - ".join([law_name, *headings, article_name(scope, number, suffix)])
+
+
 def chunk_law(law: ParsedLaw, law_name: str) -> list[Chunk]:
     chunks = []
     for article in law.articles:
         headings = [law.headings[i].title for i in article.path]
-        if article.scope == ISSUANCE:
-            headings = ["مواد الإصدار"]
-        context = " - ".join([law_name, *headings, article.name])
+        context = context_line(law_name, headings, article.scope, article.number, article.suffix)
         key = (article.scope, article.number, article.suffix)
         for order, text in enumerate(split_article(article.paragraphs)):
             chunks.append(Chunk(key, order, text, context))

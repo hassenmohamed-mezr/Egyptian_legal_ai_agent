@@ -10,8 +10,12 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db.database import Database
 from app.db.models import LawNode, Relation
+from app.ingestion.parse import article_name
 from app.laws import queries
 from app.laws.importer import LawRejected, import_folder, publish
+from app.retrieval.embedder import BgeM3
+from app.retrieval.index import index_law
+from app.retrieval.search import search
 
 KINDS = {"book": "الكتاب", "part": "الباب", "chapter": "الفصل", "section": "الفرع"}
 LINKS = {"refers_to": "يحيل إلى", "penalizes": "يعاقب على مخالفة", "repeals": "يلغي"}
@@ -24,20 +28,28 @@ def main(arguments: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     add = commands.add_parser("import", help="read law.pdf and law.json from a folder and save a draft")
     add.add_argument("folder", type=Path)
-    for name, text in (("show", "show an article with its place and links"), ("publish", "publish a draft")):
+    for name, text in (
+        ("show", "show an article with its place and links"),
+        ("publish", "publish a draft"),
+        ("index", "prepare a law for search"),
+    ):
         command = commands.add_parser(name, help=text)
         command.add_argument("number", type=int)
         command.add_argument("year", type=int)
         if name == "show":
             command.add_argument("article", type=int)
             command.add_argument("--issuance", action="store_true", help="an article of the promulgating law")
+    find = commands.add_parser("search", help="find the articles that answer a question")
+    find.add_argument("question")
+    find.add_argument("--drafts", action="store_true", help="also search laws that are not published")
     options = parser.parse_args(arguments)
 
     database = Database(get_settings())
     try:
         database.migrate()
         with Session(database.engine) as session, session.begin():
-            return {"import": _import, "show": _show, "publish": _publish}[options.command](session, options)
+            run = {"import": _import, "show": _show, "publish": _publish, "index": _index, "search": _search}
+            return run[options.command](session, options)
     finally:
         database.close()
 
@@ -103,6 +115,30 @@ def _publish(session: Session, options: argparse.Namespace) -> int:
         return 1
     publish(session, law)
     print(f"نُشر: {law.title} رقم {law.number} لسنة {law.year}")
+    return 0
+
+
+def _index(session: Session, options: argparse.Namespace) -> int:
+    law = queries.find_law(session, options.number, options.year)
+    if law is None:
+        print("القانون غير موجود")
+        return 1
+    count = index_law(session, law, BgeM3(get_settings()))
+    print(f"جاهز للبحث: {law.title} رقم {law.number} لسنة {law.year}، {count} جزء")
+    return 0
+
+
+def _search(session: Session, options: argparse.Namespace) -> int:
+    hits = search(session, BgeM3(get_settings()), options.question, include_drafts=options.drafts)
+    if not hits:
+        print("لا توجد نتائج. هل القانون منشور ومجهز للبحث؟")
+        return 1
+    how = {"number": "بالرقم", "link": "برابط العقوبة"}
+    for hit in hits:
+        reason = how.get(hit.found_by) or f"تشابه {hit.similarity:.2f}"
+        name = article_name(hit.article.scope, hit.article.number, hit.article.suffix)
+        print(f"{name}، {hit.law.title} {hit.law.number}/{hit.law.year} [{reason}]")
+        print(f"  {hit.version.text[:160].replace(chr(10), ' ')}...")
     return 0
 
 

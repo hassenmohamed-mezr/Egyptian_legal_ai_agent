@@ -2,6 +2,7 @@
 
 from datetime import date, datetime
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import ARRAY, CheckConstraint, ForeignKey, Index, Text, UniqueConstraint, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -108,3 +109,29 @@ class Relation(Base):
     target_article: Mapped[int | None]  # empty = the whole law
     target_detail: Mapped[str]  # for example "فقرة ثانية"
     quote: Mapped[str]
+
+
+class Chunk(Base):
+    """A searchable piece of one version of an article."""
+
+    __tablename__ = "chunks"
+    __table_args__ = (UniqueConstraint("version_id", "position"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    version_id: Mapped[int] = mapped_column(ForeignKey("article_versions.id", ondelete="CASCADE"))
+    position: Mapped[int]
+    context: Mapped[str]  # law, headings and article number
+    text: Mapped[str]
+
+
+class Embedding(Base):
+    """The vector of a piece, per model, so a new model can be built beside the one in use.
+
+    Search compares all vectors: exact, and fast enough for tens of thousands of pieces.
+    """
+
+    __tablename__ = "embeddings"
+
+    chunk_id: Mapped[int] = mapped_column(ForeignKey("chunks.id", ondelete="CASCADE"), primary_key=True)
+    model: Mapped[str] = mapped_column(primary_key=True)
+    vector: Mapped[list[float]] = mapped_column(Vector())

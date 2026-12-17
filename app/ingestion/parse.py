@@ -41,6 +41,11 @@ _ISSUANCE_ARTICLE = re.compile(r"^\(?\s*المادة\s+([^\s()]+(?:\s+عشرة?)
 _CLOSING = re.compile(r"^يُ?بصم هذا القانون بخاتم الدولة")
 
 
+def article_name(scope: str, number: int, suffix: str = "") -> str:
+    base = f"المادة {number}" + (f" {suffix}" if suffix else "")
+    return base + (" إصدار" if scope == ISSUANCE else "")
+
+
 @dataclass
 class Article:
     scope: str
@@ -56,8 +61,7 @@ class Article:
 
     @property
     def name(self) -> str:
-        base = f"المادة {self.number}" + (f" {self.suffix}" if self.suffix else "")
-        return base + (" إصدار" if self.scope == ISSUANCE else "")
+        return article_name(self.scope, self.number, self.suffix)
 
 
 @dataclass

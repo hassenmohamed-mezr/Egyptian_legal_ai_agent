@@ -2,7 +2,7 @@
 
     python eval/run_eval.py                        keyword search only, no downloads
     python eval/run_eval.py --models all           compare the embedding models
-    python eval/run_eval.py --models all --rerank  and add the reranker
+    python eval/run_eval.py --models BAAI/bge-m3 --rerank  add the reranker to one model
 
 Settings are chosen on the "dev" questions. The "test" questions only confirm the choice.
 """
@@ -117,7 +117,8 @@ def main() -> None:
             rows[label] = measure(ranking, questions)
 
     if options.rerank:
-        for label, ranking in rerank(rankings, chunks, questions).items():
+        reranked, top_scores["the reranker"] = rerank(rankings, chunks, questions)
+        for label, ranking in reranked.items():
             rankings[label] = ranking
             rows[label] = measure(ranking, questions)
 
@@ -149,7 +150,7 @@ def main() -> None:
         for q in questions:
             groups["no answer" if not q["articles"] else "has answer"].append(scores[q["id"]])
         spread = "; ".join(f"{g}: {min(v):.2f} to {max(v):.2f}" for g, v in groups.items())
-        report.append(f"\nTop similarity with {name}: {spread}")
+        report.append(f"\nBest score from {name}: {spread}")
     text = "\n".join(report)
     print(text)
     (ROOT / "eval" / "results.md").write_text(f"# Search results\n\n{text}\n", encoding="utf-8")
@@ -192,17 +193,10 @@ def rerank(rankings, chunks, questions):
     pieces = defaultdict(list)
     for chunk in chunks:
         pieces[f"{chunk.article[0]}:{chunk.article[1]}{chunk.article[2]}"].append(chunk.search_text)
-    wanted = {label: r for label, r in rankings.items() if label == "keywords" or "+" in label}
 
     # Score each question and piece once, even when several searches found it.
     pairs = sorted(
-        {
-            (q["id"], a)
-            for r in wanted.values()
-            for q in questions
-            if q["articles"]
-            for a in r[q["id"]][:RERANK_DEPTH]
-        }
+        {(q["id"], a) for r in rankings.values() for q in questions for a in r[q["id"]][:RERANK_DEPTH]}
     )
     text_of = {q["id"]: q["question"] for q in questions}
     flat = [(i, a, piece) for i, a in pairs for piece in pieces[a]]
@@ -215,13 +209,14 @@ def rerank(rankings, chunks, questions):
         best[i, a] = max(best.get((i, a), float("-inf")), float(score))
     print(f"{RERANKER}: {time.time() - start:.0f} s for {len(flat)} pairs\n", flush=True)
     _free(model)
-    return {
+    reranked = {
         f"{label} + rerank": {
             i: sorted(r[:RERANK_DEPTH], key=lambda a, i=i: -best.get((i, a), 0)) + r[RERANK_DEPTH:]
             for i, r in ranking.items()
         }
-        for label, ranking in wanted.items()
+        for label, ranking in rankings.items()
     }
+    return reranked, {q["id"]: max(s for (i, _), s in best.items() if i == q["id"]) for q in questions}
 
 
 def _has_gpu() -> bool:
