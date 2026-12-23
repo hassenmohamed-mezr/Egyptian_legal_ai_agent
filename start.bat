@@ -11,7 +11,7 @@ if not exist ".venv\Scripts\python.exe" (
     )
 )
 
-".venv\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check -e ".[dev]"
+".venv\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check -e ".[dev,search]"
 if errorlevel 1 (
     echo Installing the packages failed. Check the internet connection and the message above.
     pause
